@@ -259,6 +259,13 @@ body {
     font-size: 13px;
 }
 
+.measurement-note {
+    margin: 2px 0 10px;
+    color: var(--gray);
+    font-size: 11px;
+    text-align: center;
+}
+
 .upload-result {
     max-width: 480px;
     min-height: 82px;

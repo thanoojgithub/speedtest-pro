@@ -1,6 +1,8 @@
 # SpeedTest Pro
 
-Apache-licensed, zero-dependency browser and network benchmark application. It automatically performs a Fast.com-style download-first test, then reports upload and latency information while using only same-origin, Apache-licensed server endpoints.
+Apache-licensed, zero-dependency browser and network benchmark application. It automatically performs a download-first test, then reports upload and latency information while using only same-origin, self-hosted endpoints.
+
+The test measures the network path between the browser and the single server hosting this application. Results depend on that server's location and capacity; unlike a global content-delivery network, this single-node setup does not select a nearby test server for each user.
 
 ---
 
@@ -208,8 +210,8 @@ SpeedTest Pro uses an open measurement model adhering to web standards:
 2. **Self-Hosted Endpoints**:
    - Uses the application's own Node.js `/download` and `/upload` endpoints.
    - Requires no private tokens, third-party APIs, external CDNs, or vendor credentials.
-3. **W3C Performance Resource Timing API**:
-   - Measures genuine edge ping, statistical jitter (mean absolute deviation), DNS lookup time (`domainLookupEnd - domainLookupStart`), and TCP handshake time (`connectEnd - connectStart`).
+3. **Browser Timing APIs**:
+   - Measures round-trip time to the self-hosted ping endpoint and estimates jitter from repeated samples. DNS and TCP timing are read from browser resource timing when exposed by the browser; they are not reported as global edge-network measurements.
 4. **Zero Data Retention & Privacy**:
    - Never logs or stores client speed data on the server.
    - Sanitizes client cookies, local/session storage, cache storage, and performance logs in the `finally` block on completion or interrupt.

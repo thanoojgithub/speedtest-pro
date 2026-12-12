@@ -33,6 +33,7 @@ test('index.html contains expected elements and assets', () => {
     assert.ok(html.includes('id="main-ul"'), 'Missing main-ul in index.html');
     assert.ok(html.includes('id="technical-section"'), 'Missing technical-section in index.html');
     assert.ok(html.includes('id="server-details"'), 'Missing server-details in index.html');
+    assert.ok(html.includes('Measures your connection to this self-hosted server.'), 'Missing single-server measurement scope');
     assert.ok(html.includes('favicon.svg'), 'Missing favicon.svg reference in index.html');
 });
 
