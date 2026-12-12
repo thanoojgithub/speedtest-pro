@@ -34,6 +34,8 @@ test('index.html contains expected elements and assets', () => {
     assert.ok(html.includes('id="technical-section"'), 'Missing technical-section in index.html');
     assert.ok(html.includes('id="server-details"'), 'Missing server-details in index.html');
     assert.ok(html.includes('Measures your connection to this self-hosted server.'), 'Missing single-server measurement scope');
+    assert.ok(html.includes('id="measurement-note"'), 'Missing measurement-scope warning');
+    assert.ok(!/style\s*=/i.test(html), 'HTML contains inline styles blocked by the application CSP');
     assert.ok(html.includes('favicon.svg'), 'Missing favicon.svg reference in index.html');
 });
 
@@ -51,6 +53,7 @@ test('script.js implements enterprise sliding-window and cleanup routines', () =
     assert.ok(script.includes('runParallelUpload'), 'Missing runParallelUpload function');
     assert.ok(script.includes('downloadWithXHR'), 'Missing cross-browser download fallback');
     assert.ok(script.includes('createAbortController'), 'Missing legacy AbortController fallback');
+    assert.ok(script.includes('isLocalTestHost'), 'Missing local-server speed-test guard');
 });
 
 // Test that server.js exports valid endpoints and Timing-Allow-Origin headers

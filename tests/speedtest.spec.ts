@@ -8,24 +8,20 @@ test.describe('SpeedTest Pro End-to-End Performance Test', () => {
         const baseUrl = process.env.BASE_URL || 'http://localhost:3000';
         await page.goto(baseUrl);
 
-        // 2. Verify initial state: Technical section should be hidden, button should be enabled
+        // Localhost measures the local machine, so it must not present a false ISP result.
         const startBtn = page.locator('#start-btn');
         const techSection = page.locator('#technical-section');
         const toggleBtn = page.locator('#toggle-tech');
+        const hostname = new URL(baseUrl).hostname;
+        if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1') {
+            await expect(startBtn).toBeDisabled();
+            await expect(page.locator('#status')).toContainText('public server URL');
+            return;
+        }
 
-        await expect(startBtn).toBeEnabled();
+        // A public deployment starts testing automatically after initialization.
         await expect(techSection).toBeHidden();
         await expect(toggleBtn).toBeHidden();
-
-        // 3. Start the test
-        await startBtn.click();
-
-        // 4. Verify "Testing" state; the button remains clickable so the test can be stopped
-        await expect(startBtn).toBeEnabled();
-        await expect(startBtn).toHaveAttribute('data-running', 'true');
-
-        // 5. Wait for the test to complete
-        // We wait for the status text to say "Analysis Complete" or the button to be re-enabled
         await expect(page.locator('#status')).toHaveText('Analysis Complete', { timeout: 60000 });
         await expect(startBtn).toBeEnabled();
 

@@ -21,6 +21,34 @@ const mainUl = document.getElementById('main-ul');
 const techSection = document.getElementById('technical-section');
 const downloadCard = document.getElementById('download-card');
 const uploadCard = document.getElementById('upload-card');
+const measurementNote = document.getElementById('measurement-note');
+
+function isLocalTestHost(hostname) {
+    const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') ||
+        host === '::1' || host === '::' || host === '0.0.0.0') {
+        return true;
+    }
+
+    const octets = host.split('.').map(Number);
+    if (octets.length === 4 && octets.every(value => Number.isInteger(value) && value >= 0 && value <= 255)) {
+        return octets[0] === 10 ||
+            octets[0] === 127 ||
+            (octets[0] === 169 && octets[1] === 254) ||
+            (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31) ||
+            (octets[0] === 192 && octets[1] === 168);
+    }
+
+    return /^f[cd][0-9a-f]{2}:/i.test(host) || /^fe[89ab][0-9a-f]:/i.test(host);
+}
+
+const isLocalTestServer = isLocalTestHost(window.location.hostname);
+if (isLocalTestServer) {
+    startBtn.disabled = true;
+    statusText.innerText = 'Open the public server URL to measure your ISP connection.';
+    measurementNote.innerText = 'Localhost and private-network URLs only measure local network speed.';
+    measurementNote.classList.add('warning');
+}
 
 const ui = {
     dlPing: document.getElementById('dl-ping'),
@@ -124,7 +152,7 @@ async function fetchServerInfo() {
     try {
         const res = await fetch('/server-info');
         const data = await res.json();
-        document.getElementById('server-details').innerHTML = `Connected to: <span style="color: #FF0000; font-weight: 800;">${data.nodeName}</span> [${data.ip}]`;
+        document.getElementById('server-details').textContent = `Connected to: ${data.nodeName} [${data.ip}]`;
         ui.srvIsp.innerText = data.isp;
         ui.srvOrg.innerText = data.org;
         ui.srvIp.innerText = `${data.as} / ${data.ip}`;
@@ -493,9 +521,7 @@ async function cleanupBrowserResources() {
         // We mask the IP and system fields so no personal identity information remains exposed in browser memory
         if (ui.srvIp) ui.srvIp.innerText = "*** Protected ***";
         const serverDetails = document.getElementById('server-details');
-        if (serverDetails) {
-            serverDetails.innerHTML = 'Connected to: <span style="color: #10B981; font-weight: bold;">Verified Edge Node</span> [Privacy Protected]';
-        }
+        if (serverDetails) serverDetails.textContent = 'Connected to: Verified Edge Node [Privacy Protected]';
 
         // 7. Update and refresh storage estimate in Technical Details UI to reflect freed space
         if (navigator.storage && navigator.storage.estimate && ui.devStorage) {
@@ -513,6 +539,7 @@ async function cleanupBrowserResources() {
 }
 
 async function runTest() {
+    if (isLocalTestServer) return;
     if (autoTestTimer) {
         clearTimeout(autoTestTimer);
         autoTestTimer = null;
@@ -532,15 +559,14 @@ async function runTest() {
     if (startLabel) startLabel.innerText = "TESTING...";
     startBtn.dataset.running = "true";
     startBtn.setAttribute('aria-label', 'Speed test running');
-    techSection.style.display = 'none';
+    techSection.hidden = true;
 
     // User clicked Start Test: enable the Download card immediately while keeping Upload card faded out
     if (downloadCard) downloadCard.classList.remove('card-faded');
     if (uploadCard) uploadCard.classList.add('card-faded');
 
     // Add a fade-in animation to the container
-    document.querySelector('.container').style.opacity = '0.8';
-    document.querySelector('.container').style.transition = 'opacity 0.5s ease';
+    document.querySelector('.container').classList.add('test-running');
 
     let uploadData = null;
     let reader = null;
@@ -665,10 +691,10 @@ async function runTest() {
         }
 
         statusText.innerText = "Analysis Complete";
-        techSection.style.display = 'none';
+        techSection.hidden = true;
         const toggleBtn = document.getElementById('toggle-tech');
         if (toggleBtn) {
-            toggleBtn.style.display = 'inline-block';
+            toggleBtn.hidden = false;
             toggleBtn.innerText = 'Show more info';
         }
     } catch (error) {
@@ -706,7 +732,7 @@ async function runTest() {
         startBtn.setAttribute('aria-label', 'Start speed test');
         const startLabel = document.getElementById('start-btn-label');
         if (startLabel) startLabel.innerText = "START TEST";
-        document.querySelector('.container').style.opacity = '1';
+        document.querySelector('.container').classList.remove('test-running');
     }
 }
 
@@ -715,7 +741,7 @@ startBtn.addEventListener('click', runTest);
 // Match Fast.com's browser-first behavior: begin one download-first benchmark
 // automatically after the page has initialized.
 let autoTestTimer = null;
-if (typeof window !== 'undefined') {
+if (typeof window !== 'undefined' && !isLocalTestServer) {
     autoTestTimer = setTimeout(() => {
         if (!activeAbortController) runTest();
     }, 1200);
@@ -757,9 +783,9 @@ function animateValue(element, finalValue) {
 const toggleTechBtn = document.getElementById('toggle-tech');
 if (toggleTechBtn) {
     toggleTechBtn.addEventListener('click', () => {
-        const isHidden = techSection.style.display === 'none';
-        techSection.style.display = isHidden ? 'block' : 'none';
-        toggleTechBtn.innerText = isHidden ? 'Hide Technical Details' : 'Show Technical Details';
+        const isHidden = techSection.hidden;
+        techSection.hidden = !isHidden;
+        toggleTechBtn.innerText = isHidden ? 'Hide more info' : 'Show more info';
 
         if (isHidden) {
             techSection.scrollIntoView({ behavior: 'smooth', block: 'start' });

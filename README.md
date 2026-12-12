@@ -4,6 +4,8 @@ Apache-licensed, zero-dependency browser and network benchmark application. It a
 
 The test measures the network path between the browser and the single server hosting this application. Results depend on that server's location and capacity; unlike a global content-delivery network, this single-node setup does not select a nearby test server for each user.
 
+To measure an ISP connection, deploy this application on a publicly reachable server with sufficient bandwidth and open the application using that server's public HTTPS URL. Localhost and private/LAN URLs are blocked because they measure only loopback or local-network speed. The speed test does not measure internet throughput when the app is opened from the same computer that runs the server.
+
 ---
 
 ---
@@ -20,6 +22,10 @@ The application is configurable via standard environment variables:
 To configure a custom port (e.g. `8080`):
 - **Docker**: `-e PORT=8080 -p 8080:8080`
 - **Node.js**: `PORT=8080 node server.js` (macOS/Linux) or `$env:PORT=8080; node server.js` (PowerShell)
+
+### ISP speed test deployment
+
+Running `node server.js` on your own computer is for development; localhost cannot measure your ISP connection. For an ISP test, deploy this application to a publicly reachable server with sufficient bandwidth, configure a public DNS name and HTTPS, then open that public URL in the browser. The browser test measures the path from the user's device to this server, so server location and capacity affect the result.
 
 ---
 

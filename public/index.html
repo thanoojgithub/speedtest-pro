@@ -43,7 +43,7 @@
             <span id="start-btn-label" class="sr-only">START TEST</span>
         </button>
         <p id="status">Ready</p>
-        <p class="measurement-note">Measures your connection to this self-hosted server.</p>
+        <p id="measurement-note" class="measurement-note">Measures your connection to this self-hosted server.</p>
 
         <section id="upload-card" class="upload-result master-card card-faded" aria-label="Upload speed">
             <span class="card-label">Upload</span>
@@ -58,10 +58,10 @@
             </div>
         </section>
 
-        <button id="toggle-tech" class="toggle-btn" type="button" style="display: none;">Show more info</button>
+        <button id="toggle-tech" class="toggle-btn" type="button" hidden>Show more info</button>
     </main>
 
-    <div id="technical-section" class="tech-section" style="display: none;">
+    <div id="technical-section" class="tech-section" hidden>
         <div class="tech-3-grid">
             <div class="tech-box glass">
                 <h3 class="red-border">Network Health</h3>

@@ -100,7 +100,7 @@ function streamRandomBytes(res, totalBytes) {
     res.writeHead(200, {
         'Content-Type': 'application/octet-stream',
         'Content-Length': String(totalBytes),
-        'Cache-Control': 'no-store, no-cache, must-revalidate'
+        'Cache-Control': 'no-store, no-cache, must-revalidate, no-transform'
     });
 
     function sendChunk() {

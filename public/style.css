@@ -12,6 +12,7 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
 
 html, body {
     width: 100%;
@@ -33,6 +34,11 @@ body {
     flex-direction: column;
     align-items: center;
     padding: 22px clamp(18px, 4vw, 44px) 18px;
+}
+
+.container.test-running {
+    opacity: 0.85;
+    transition: opacity 0.5s ease;
 }
 
 .header {
@@ -264,6 +270,12 @@ body {
     color: var(--gray);
     font-size: 11px;
     text-align: center;
+}
+
+.measurement-note.warning {
+    max-width: 460px;
+    color: var(--red);
+    font-weight: 700;
 }
 
 .upload-result {
