@@ -3,68 +3,62 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Enterprise-grade zero-dependency browser and network benchmark for download, upload, latency, jitter, and hardware diagnostics.">
+    <meta name="description" content="Open-source browser network benchmark for download, upload, latency, jitter, and hardware diagnostics.">
     <meta name="theme-color" content="#E11D48">
-    <title>SpeedTest Pro | Enterprise Benchmark</title>
+    <title>SpeedTest Pro | Open-Source Speed Test</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
     <link rel="apple-touch-icon" href="favicon.svg">
     <link rel="stylesheet" href="style.css">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
 </head>
 <body class="fast-theme">
 <div class="container">
     <header class="header">
-        <a href="/" class="brand-link" title="SpeedTest Pro">
-            <div class="brand-icon-wrapper">
-                <svg viewBox="0 0 64 64" width="34" height="34" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <circle cx="32" cy="32" r="28" fill="#FFFFFF" stroke="#000000" stroke-width="2.5" />
-                    <path d="M 16 42 A 19 19 0 1 1 48 42" fill="none" stroke="#EAEAEA" stroke-width="4" stroke-linecap="round"/>
-                    <path d="M 16 42 A 19 19 0 0 1 45 19" fill="none" stroke="#FF0000" stroke-width="4.5" stroke-linecap="round"/>
-                    <circle cx="32" cy="32" r="4.5" fill="#000000" />
-                    <circle cx="32" cy="32" r="2" fill="#FF0000" />
-                    <path d="M 31 32 L 32.5 15 L 33.5 32 Z" fill="#000000" transform="rotate(38 32 32)"/>
-                </svg>
+        <a href="/" class="brand-link" title="SpeedTest Pro" aria-label="SpeedTest Pro home">
+            <div class="logo-mark" aria-hidden="true">
+                <span class="logo-mark-ring"></span>
+                <span class="logo-mark-speed"></span>
             </div>
-            <div class="main-logo">
-                SPEED<span class="red-text">TEST</span><span class="pro-badge">PRO</span>
-            </div>
+            <div class="main-logo">SPEED<span>TEST</span> <small>PRO</small></div>
         </a>
         <div id="server-details" class="server-badge">Detecting server...</div>
     </header>
 
-    <div class="hero-grid">
-        <div id="download-card" class="master-card glass card-faded">
-            <span class="card-label">Download Performance</span>
+    <main class="speed-stage" aria-live="polite">
+        <h1>Your Internet speed is</h1>
+
+        <div id="download-card" class="download-result master-card card-faded">
             <div class="value-container">
-                <span id="main-dl" class="main-value">0</span><span class="unit">Mbps</span>
+                <span id="main-dl" class="main-value">0</span>
+                <span class="unit">Mbps</span>
             </div>
             <div class="card-footer">
-                <div class="footer-item"><span class="f-label">Loaded Ping</span><span id="dl-ping" class="f-value">-</span></div>
+                <div class="footer-item"><span class="f-label">Loaded ping</span><span id="dl-ping" class="f-value">-</span></div>
                 <div class="footer-item"><span class="f-label">Stability</span><span id="dl-stability" class="f-value">-</span></div>
-                <div class="footer-item"><span class="f-label">Data Received</span><span id="dl-data" class="f-value">-</span></div>
+                <div class="footer-item"><span class="f-label">Data received</span><span id="dl-data" class="f-value">-</span></div>
             </div>
         </div>
 
-        <div id="upload-card" class="master-card glass card-faded">
-            <span class="card-label">Upload Performance</span>
-            <div class="value-container">
-                <span id="main-ul" class="main-value">0</span><span class="unit">Mbps</span>
+        <button id="start-btn" class="speed-button" type="button" aria-label="Start speed test">
+            <span class="speed-button-triangle" aria-hidden="true"></span>
+            <span id="start-btn-label" class="sr-only">START TEST</span>
+        </button>
+        <p id="status">Ready</p>
+
+        <section id="upload-card" class="upload-result master-card card-faded" aria-label="Upload speed">
+            <span class="card-label">Upload</span>
+            <div class="value-container compact">
+                <span id="main-ul" class="main-value">0</span>
+                <span class="unit">Mbps</span>
             </div>
             <div class="card-footer">
-                <div class="footer-item"><span class="f-label">Loaded Ping</span><span id="ul-ping" class="f-value">-</span></div>
+                <div class="footer-item"><span class="f-label">Loaded ping</span><span id="ul-ping" class="f-value">-</span></div>
                 <div class="footer-item"><span class="f-label">Stability</span><span id="ul-stability" class="f-value">-</span></div>
-                <div class="footer-item"><span class="f-label">Data Sent</span><span id="ul-data" class="f-value">-</span></div>
+                <div class="footer-item"><span class="f-label">Data sent</span><span id="ul-data" class="f-value">-</span></div>
             </div>
-        </div>
-    </div>
+        </section>
 
-    <div class="action-area">
-        <button id="start-btn" class="glow-button">START TEST</button>
-        <p id="status">Ready for enterprise-grade analysis</p>
-        <button id="toggle-tech" class="toggle-btn" style="display: none;">Show Technical Details</button>
-    </div>
+        <button id="toggle-tech" class="toggle-btn" type="button" style="display: none;">Show more info</button>
+    </main>
 
     <div id="technical-section" class="tech-section" style="display: none;">
         <div class="tech-3-grid">

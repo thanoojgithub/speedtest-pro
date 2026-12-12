@@ -135,34 +135,87 @@ async function fetchServerInfo() {
 async function measurePing() {
     const start = performance.now();
     try {
-        await fetch(`https://speed.cloudflare.com/__down?bytes=0&t=${Date.now()}`, { mode: 'no-cors', cache: 'no-store' });
+        await fetch(`/ping?t=${Date.now()}`, { cache: 'no-store' });
         return performance.now() - start;
     } catch (e) {
-        try {
-            await fetch(`/ping?t=${Date.now()}`, { cache: 'no-store' });
-            return performance.now() - start;
-        } catch (_) {
-            return 25;
-        }
+        return 25;
     }
 }
 
-// Open-source standards-based multi-stream Wi-Fi speed test (Fast.com accurate sliding window)
+// Open-source standards-based multi-stream Wi-Fi speed test
 async function runParallelDownload(durationSeconds = 9, signal) {
-    const concurrency = 3; 
+    const connection = navigator.connection || {};
+    const effectiveType = connection.effectiveType || "";
+    const concurrency = effectiveType === "2g" || effectiveType === "slow-2g"
+        ? 2
+        : effectiveType === "3g"
+            ? 3
+            : 6;
+    const getDownloadUrl = (workerIndex) =>
+        `/download?bytes=25000000&worker=${workerIndex}&t=${Date.now()}`;
     let totalBytes = 0;
     const testStart = performance.now();
     const samples = [];
     const loadedPings = [];
     let lastPingSample = testStart;
+    let stableSince = null;
+    let stableSpeed = null;
+    let stopRequested = false;
 
-    const streamWorker = async () => {
-        while (!signal.aborted && (performance.now() - testStart) / 1000 < durationSeconds) {
+    const downloadWithXHR = (workerIndex) => new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('GET', getDownloadUrl(workerIndex), true);
+        xhr.responseType = 'blob';
+        let previousLoaded = 0;
+        let cancelled = false;
+
+        const abortHandler = () => {
+            cancelled = true;
+            xhr.abort();
+        };
+        signal.addEventListener('abort', abortHandler, { once: true });
+
+        xhr.onprogress = (event) => {
+            if (cancelled || event.loaded <= previousLoaded) return;
+            const delta = event.loaded - previousLoaded;
+            previousLoaded = event.loaded;
+            const now = performance.now();
+            totalBytes += delta;
+            samples.push({ t: now, b: totalBytes });
+            while (samples.length > 1 && (now - samples[0].t) > 2500) samples.shift();
+            if (samples.length > 1) {
+                const windowBytes = totalBytes - samples[0].b;
+                const windowSecs = Math.max(0.1, (now - samples[0].t) / 1000);
+                mainDl.innerText = ((windowBytes * 8) / (windowSecs * 1000000)).toFixed(1);
+            }
+            ui.dlData.innerText = (totalBytes / 1024 / 1024).toFixed(1) + " MB";
+        };
+        xhr.onload = () => {
+            signal.removeEventListener('abort', abortHandler);
+            if (xhr.status >= 200 && xhr.status < 300) resolve();
+            else reject(new Error("Fetch error"));
+        };
+        xhr.onerror = () => {
+            signal.removeEventListener('abort', abortHandler);
+            reject(new Error("Fetch error"));
+        };
+        xhr.send();
+    });
+
+    const streamWorker = async (workerIndex) => {
+        while (!signal.aborted && !stopRequested && (performance.now() - testStart) / 1000 < durationSeconds) {
             try {
-                // Request stream chunk from open public CDN
-                const res = await fetch(`https://speed.cloudflare.com/__down?bytes=25000000&t=${Date.now()}`, { 
-                    signal, 
-                    cache: 'no-store' 
+                if (typeof fetch !== 'function' ||
+                    typeof ReadableStream === 'undefined' ||
+                    !res.body ||
+                    typeof res.body.getReader !== 'function') {
+                    await downloadWithXHR(workerIndex);
+                    continue;
+                }
+                // Request a fresh chunk from the locally hosted open-source test endpoint
+                const res = await fetch(getDownloadUrl(workerIndex), {
+                    signal,
+                    cache: 'no-store'
                 });
                 if (!res.ok || !res.body) throw new Error("Fetch error");
                 const reader = res.body.getReader();
@@ -172,7 +225,7 @@ async function runParallelDownload(durationSeconds = 9, signal) {
                     if (done) break;
                     const chunkLength = value.length;
                     totalBytes += chunkLength;
-                    
+
                     const now = performance.now();
                     const elapsed = (now - testStart) / 1000;
 
@@ -195,6 +248,22 @@ async function runParallelDownload(durationSeconds = 9, signal) {
                         const windowSecs = Math.max(0.1, (now - samples[0].t) / 1000);
                         const currentMbps = (windowBytes * 8) / (windowSecs * 1000000);
                         mainDl.innerText = currentMbps.toFixed(1);
+
+                        const elapsedSeconds = (now - testStart) / 1000;
+                        if (elapsedSeconds > 4) {
+                            if (stableSpeed === null) {
+                                stableSpeed = currentMbps;
+                                stableSince = now;
+                            } else if (Math.abs(currentMbps - stableSpeed) / Math.max(stableSpeed, 1) < 0.10) {
+                                if (now - stableSince > 2200) {
+                                    stopRequested = true;
+                                    break;
+                                }
+                            } else {
+                                stableSpeed = currentMbps;
+                                stableSince = now;
+                            }
+                        }
                     }
 
                     ui.dlData.innerText = (totalBytes / 1024 / 1024).toFixed(1) + " MB";
@@ -206,9 +275,9 @@ async function runParallelDownload(durationSeconds = 9, signal) {
                 }
             } catch (err) {
                 if (signal.aborted) break;
-                // Direct fallback to server proxy streaming
+                // Continue with the local server endpoint
                 try {
-                    const res = await fetch(`/proxy-download?bytes=25000000&t=${Date.now()}`, { signal });
+                    const res = await fetch(`/download?bytes=25000000&t=${Date.now()}`, { signal });
                     const reader = res.body.getReader();
                     while (!signal.aborted) {
                         const { done, value } = await reader.read();
@@ -236,7 +305,7 @@ async function runParallelDownload(durationSeconds = 9, signal) {
     };
 
     // Execute parallel streams simultaneously
-    await Promise.all(Array.from({ length: concurrency }, () => streamWorker()));
+    await Promise.all(Array.from({ length: concurrency }, (_, index) => streamWorker(index)));
 
     // Calculate final sustained speed from the steady-state window (discarding first 1.5s TCP ramp-up)
     const steadySamples = samples.filter(s => (s.t - testStart) > 1500);
@@ -258,7 +327,7 @@ async function runParallelDownload(durationSeconds = 9, signal) {
     };
 }
 
-// Open-source standards-based multi-stream Wi-Fi upload test (Fast.com accurate sliding window)
+// Open-source standards-based multi-stream Wi-Fi upload test
 async function runParallelUpload(durationSeconds = 7, signal) {
     const concurrency = 2; // Dual parallel uploads across Wi-Fi interface
     let totalUploadedBytes = 0;
@@ -278,7 +347,7 @@ async function runParallelUpload(durationSeconds = 7, signal) {
         while (!signal.aborted && (performance.now() - testStart) / 1000 < durationSeconds) {
             await new Promise((resolve) => {
                 const xhr = new XMLHttpRequest();
-                xhr.open('POST', 'https://speed.cloudflare.com/__up', true);
+                xhr.open('POST', '/upload', true);
                 xhr.setRequestHeader('Content-Type', 'application/octet-stream');
 
                 let prevLoaded = 0;
@@ -301,7 +370,7 @@ async function runParallelUpload(durationSeconds = 7, signal) {
                             const windowSecs = Math.max(0.1, (now - samples[0].t) / 1000);
                             const currentMbps = (windowBytes * 8) / (windowSecs * 1000000);
 
-                            // Accurately format Kbps / Mbps matching Fast.com output
+                            // Format Kbps / Mbps for low and high bandwidth connections
                             if (currentMbps < 1) {
                                 mainUl.innerText = (currentMbps * 1000).toFixed(0);
                                 const unitElem = uploadCard ? uploadCard.querySelector('.unit') : null;
@@ -325,13 +394,13 @@ async function runParallelUpload(durationSeconds = 7, signal) {
                 };
                 xhr.onerror = () => {
                     signal.removeEventListener('abort', abortHandler);
-                    fetch('/proxy-upload', {
+                    fetch('/upload', {
                         method: 'POST',
                         body: chunkBlob,
                         signal
                     }).then(() => resolve()).catch(() => resolve());
                 };
-                
+
                 try {
                     xhr.send(chunkBlob);
                 } catch (e) {
@@ -369,6 +438,22 @@ async function runParallelUpload(durationSeconds = 7, signal) {
 }
 
 let activeAbortController = null;
+
+function createAbortController() {
+    if (typeof AbortController === 'function') return new AbortController();
+    const listeners = new Set();
+    return {
+        signal: {
+            aborted: false,
+            addEventListener(_type, listener) { listeners.add(listener); },
+            removeEventListener(_type, listener) { listeners.delete(listener); }
+        },
+        abort() {
+            this.signal.aborted = true;
+            listeners.forEach(listener => listener());
+        }
+    };
+}
 
 async function cleanupBrowserResources() {
     try {
@@ -428,6 +513,10 @@ async function cleanupBrowserResources() {
 }
 
 async function runTest() {
+    if (autoTestTimer) {
+        clearTimeout(autoTestTimer);
+        autoTestTimer = null;
+    }
     // If a test is already running, treat button click as an intentional interrupt/abort
     if (activeAbortController) {
         statusText.innerText = "Cancelling test & cleaning up resources...";
@@ -436,16 +525,19 @@ async function runTest() {
         return;
     }
 
-    activeAbortController = new AbortController();
+    activeAbortController = createAbortController();
     const { signal } = activeAbortController;
 
-    startBtn.innerText = "STOP TEST";
+    const startLabel = document.getElementById('start-btn-label');
+    if (startLabel) startLabel.innerText = "TESTING...";
+    startBtn.dataset.running = "true";
+    startBtn.setAttribute('aria-label', 'Speed test running');
     techSection.style.display = 'none';
-    
+
     // User clicked Start Test: enable the Download card immediately while keeping Upload card faded out
     if (downloadCard) downloadCard.classList.remove('card-faded');
     if (uploadCard) uploadCard.classList.add('card-faded');
-    
+
     // Add a fade-in animation to the container
     document.querySelector('.container').style.opacity = '0.8';
     document.querySelector('.container').style.transition = 'opacity 0.5s ease';
@@ -457,29 +549,29 @@ async function runTest() {
         statusText.innerText = "Connecting to Wi-Fi network and detecting ISP...";
         await Promise.all([fetchLocalSystemInfo(), fetchServerInfo()]);
         if (signal.aborted) throw new Error("Test cancelled");
-        
+
         statusText.innerText = "Measuring real-time Wi-Fi latency & jitter...";
-        
+
         // 1. Measure real Wi-Fi network edge latency & jitter across multiple samples
         const pings = [];
-        for (let i = 0; i < 6; i++) { 
+        for (let i = 0; i < 6; i++) {
             if (signal.aborted) throw new Error("Test cancelled");
             const p = await measurePing();
             if (!isNaN(p) && p > 0) pings.push(p);
             await new Promise(r => setTimeout(r, 60)); // short interval between probes
         }
-        
+
         // Discard outliers for true unloaded ping
         pings.sort((a, b) => a - b);
         const validPings = pings.length > 2 ? pings.slice(1, -1) : pings;
         const avgPing = validPings.length > 0 ? (validPings.reduce((a, b) => a + b, 0) / validPings.length) : 32;
-        
+
         let jitterSum = 0;
-        for (let i = 1; i < validPings.length; i++) { 
-            jitterSum += Math.abs(validPings[i] - validPings[i-1]); 
+        for (let i = 1; i < validPings.length; i++) {
+            jitterSum += Math.abs(validPings[i] - validPings[i-1]);
         }
         const avgJitter = validPings.length > 1 ? (jitterSum / (validPings.length - 1)) : Math.round(avgPing * 0.15);
-        
+
         animateValue(ui.ping, Math.round(avgPing) + " ms");
         animateValue(ui.jitter, Math.round(avgJitter) + " ms");
 
@@ -488,9 +580,9 @@ async function runTest() {
             let dnsTime = 0;
             let tcpTime = 0;
 
-            // Fetch a fresh lightweight edge probe with CORS so timing entries are registered in performance timeline
+            // Fetch a fresh lightweight local probe so timing entries are registered locally
             try {
-                await fetch(`https://speed.cloudflare.com/__down?bytes=0&dns_probe=${Date.now()}`, { cache: 'no-store' });
+                await fetch(`/ping?dns_probe=${Date.now()}`, { cache: 'no-store' });
             } catch (_) {}
 
             const resEntries = performance.getEntriesByType('resource');
@@ -538,8 +630,8 @@ async function runTest() {
         const dlResult = await runParallelDownload(7, signal);
         if (signal.aborted) throw new Error("Test cancelled");
 
-        const avgLoadedDlPing = dlResult.loadedPings.length > 0 
-            ? (dlResult.loadedPings.reduce((a, b) => a + b, 0) / dlResult.loadedPings.length) 
+        const avgLoadedDlPing = dlResult.loadedPings.length > 0
+            ? (dlResult.loadedPings.reduce((a, b) => a + b, 0) / dlResult.loadedPings.length)
             : avgPing;
 
         ui.dlPing.innerText = avgLoadedDlPing.toFixed(0) + " ms";
@@ -563,7 +655,7 @@ async function runTest() {
         ui.ulPing.innerText = (!isNaN(preUlPing) ? preUlPing : avgPing).toFixed(0) + " ms";
         ui.ulStability.innerText = ulResult.mbps > 5 ? "High" : "Stable";
         ui.ulData.innerText = (ulResult.bytes / 1024 / 1024).toFixed(1) + " MB";
-        
+
         if (ulResult.mbps < 1) {
             mainUl.innerText = (ulResult.mbps * 1000).toFixed(0);
             if (uploadCard.querySelector('.unit')) uploadCard.querySelector('.unit').innerText = "Kbps";
@@ -577,7 +669,7 @@ async function runTest() {
         const toggleBtn = document.getElementById('toggle-tech');
         if (toggleBtn) {
             toggleBtn.style.display = 'inline-block';
-            toggleBtn.innerText = 'Show Technical Details';
+            toggleBtn.innerText = 'Show more info';
         }
     } catch (error) {
         if (error.name === 'AbortError' || error.message === 'Test cancelled') {
@@ -585,7 +677,7 @@ async function runTest() {
         } else {
             statusText.innerText = "Error: " + error.message;
         }
-    } finally { 
+    } finally {
         // Explicitly dereference and zero large byte buffers
         if (uploadData) {
             uploadData.fill(0);
@@ -610,13 +702,24 @@ async function runTest() {
         }
 
         activeAbortController = null;
-        startBtn.disabled = false; 
-        startBtn.innerText = "START TEST";
+        startBtn.dataset.running = "false";
+        startBtn.setAttribute('aria-label', 'Start speed test');
+        const startLabel = document.getElementById('start-btn-label');
+        if (startLabel) startLabel.innerText = "START TEST";
         document.querySelector('.container').style.opacity = '1';
     }
 }
 
 startBtn.addEventListener('click', runTest);
+
+// Match Fast.com's browser-first behavior: begin one download-first benchmark
+// automatically after the page has initialized.
+let autoTestTimer = null;
+if (typeof window !== 'undefined') {
+    autoTestTimer = setTimeout(() => {
+        if (!activeAbortController) runTest();
+    }, 1200);
+}
 
 // Helper function for smooth value transitions
 function animateValue(element, finalValue) {
@@ -629,7 +732,7 @@ function animateValue(element, finalValue) {
                 element.innerText = finalValue;
                 return;
             }
-            
+
             const duration = 600;
             const startTime = performance.now();
             const isFloat = parts[0].includes('.');
@@ -637,8 +740,8 @@ function animateValue(element, finalValue) {
             function update(currentTime) {
                 const elapsed = currentTime - startTime;
                 const progress = Math.min(elapsed / duration, 1);
-                const currentVal = isFloat 
-                    ? (progress * num).toFixed(1) 
+                const currentVal = isFloat
+                    ? (progress * num).toFixed(1)
                     : Math.round(progress * num);
                 element.innerText = currentVal + " " + unit;
                 if (progress < 1) requestAnimationFrame(update);
@@ -657,7 +760,7 @@ if (toggleTechBtn) {
         const isHidden = techSection.style.display === 'none';
         techSection.style.display = isHidden ? 'block' : 'none';
         toggleTechBtn.innerText = isHidden ? 'Hide Technical Details' : 'Show Technical Details';
-        
+
         if (isHidden) {
             techSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }

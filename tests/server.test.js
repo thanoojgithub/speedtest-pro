@@ -48,6 +48,8 @@ test('script.js implements enterprise sliding-window and cleanup routines', () =
     assert.ok(script.includes('localStorage.clear'), 'Missing localStorage.clear call');
     assert.ok(script.includes('runParallelDownload'), 'Missing runParallelDownload function');
     assert.ok(script.includes('runParallelUpload'), 'Missing runParallelUpload function');
+    assert.ok(script.includes('downloadWithXHR'), 'Missing cross-browser download fallback');
+    assert.ok(script.includes('createAbortController'), 'Missing legacy AbortController fallback');
 });
 
 // Test that server.js exports valid endpoints and Timing-Allow-Origin headers
@@ -59,6 +61,17 @@ test('server.js defines timing-allow-origin and security headers', () => {
     assert.ok(serverCode.includes('Cache-Control'), 'Missing Cache-Control header');
     assert.ok(serverCode.includes('/server-info'), 'Missing /server-info endpoint');
     assert.ok(serverCode.includes('/ping'), 'Missing /ping endpoint');
-    assert.ok(serverCode.includes('/proxy-download'), 'Missing /proxy-download endpoint');
-    assert.ok(serverCode.includes('/proxy-upload'), 'Missing /proxy-upload endpoint');
+    assert.ok(serverCode.includes('/download'), 'Missing /download endpoint');
+    assert.ok(serverCode.includes('/upload'), 'Missing /upload endpoint');
+});
+
+test('application source has no proprietary network dependencies', () => {
+    const scriptSource = fs.readFileSync(path.resolve(__dirname, '..', 'public/script.js'), 'utf8');
+    assert.ok(!/fetch\(\s*["']https?:\/\//i.test(scriptSource), 'script.js contains an external fetch dependency');
+    assert.ok(!/\.open\(\s*["'][A-Z]+\s*,\s*["']https?:\/\//i.test(scriptSource), 'script.js contains an external XHR dependency');
+
+    const serverSource = fs.readFileSync(path.resolve(__dirname, '..', 'server.js'), 'utf8');
+    assert.ok(!serverSource.includes("require('https')"), 'server.js contains an HTTPS client dependency');
+    assert.ok(!serverSource.includes('https.request'), 'server.js contains an external HTTPS request');
+    assert.ok(!serverSource.includes('https.get'), 'server.js contains an external HTTPS request');
 });

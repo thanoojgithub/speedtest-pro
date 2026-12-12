@@ -15,10 +15,8 @@
  */
 
 const http = require('http');
-const https = require('https');
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
 const os = require('os');
 
 const PORT = process.env.PORT || 3000;
@@ -36,93 +34,17 @@ const MIME_TYPES = {
 };
 
 let serverMetadata = {
-    isp: "Detecting...", org: "Detecting...", city: "Detecting...",
-    country: "Detecting...", as: "Detecting...", ip: "Detecting...",
-    nodeName: "Initializing Node..."
+    isp: "Local Application", org: "Local Application",
+    city: "Local", country: "Local", as: "N/A", ip: "Local",
+    nodeName: "Self-hosted SpeedTest Node"
 };
 
-function fetchJson(url) {
-    return new Promise((resolve, reject) => {
-        const client = url.startsWith('https') ? https : http;
-        const options = {
-            headers: {
-                'User-Agent': 'SpeedTestPro/1.0 (+https://github.com/thanoojgithub/speedtest-pro)',
-                'Accept': 'application/json'
-            }
-        };
-        const req = client.get(url, options, (res) => {
-            if (res.statusCode !== 200) {
-                res.resume();
-                return reject(new Error(`HTTP ${res.statusCode}`));
-            }
-            let body = '';
-            res.on('data', chunk => body += chunk);
-            res.on('end', () => {
-                try {
-                    resolve(JSON.parse(body));
-                } catch (err) {
-                    reject(err);
-                }
-            });
-        });
-        req.on('error', reject);
-        req.setTimeout(5000, () => req.destroy(new Error('Request timeout')));
-    });
-}
-
 async function updateServerMetadata() {
-    try {
-        let data;
-        try {
-            // Primary provider
-            const res = await fetchJson('https://ipwho.is/');
-            if (res && res.success !== false) {
-                data = {
-                    isp: res.connection?.isp || res.isp || "Unknown ISP",
-                    org: res.connection?.org || res.org || "Unknown Organization",
-                    city: res.city || "Unknown City",
-                    country: res.country || "Unknown Country",
-                    as: res.connection?.asn ? `AS${res.connection.asn}` : (res.as || "Unknown AS"),
-                    query: res.ip || "Unknown IP"
-                };
-            }
-        } catch (err1) {
-            // Secondary fallback
-            const res = await fetchJson('http://ip-api.com/json/');
-            data = {
-                isp: res.isp || "Unknown ISP",
-                org: res.org || "Unknown Organization",
-                city: res.city || "Unknown City",
-                country: res.country || "Unknown Country",
-                as: res.as || "Unknown AS",
-                query: res.query || "Unknown IP"
-            };
-        }
-
-        if (!data) throw new Error("Could not parse location data");
-
-        serverMetadata = {
-            isp: data.isp,
-            org: data.org,
-            city: data.city,
-            country: data.country,
-            as: data.as,
-            ip: data.query,
-            nodeName: `Edge Node - ${data.city}, ${data.country}`
-        };
-        console.log(`🌍 Server Identity Confirmed: ${serverMetadata.nodeName}`);
-    } catch (e) {
-        console.error("❌ ISP lookup failed. Using fallback identity:", e.message);
-        serverMetadata = {
-            isp: "Local / Offline Network",
-            org: "SpeedTest Local Node",
-            city: "Localhost",
-            country: "Local",
-            as: "N/A",
-            ip: "127.0.0.1",
-            nodeName: "SpeedTest Edge Node (Local)"
-        };
-    }
+    serverMetadata = {
+        isp: "Local Application", org: "Local Application",
+        city: "Local", country: "Local", as: "N/A", ip: "Local",
+        nodeName: "Self-hosted SpeedTest Node"
+    };
 }
 updateServerMetadata();
 const metadataInterval = setInterval(updateServerMetadata, 3600000);
@@ -159,7 +81,7 @@ function setSecurityHeaders(req, res) {
     res.setHeader('Referrer-Policy', 'no-referrer-when-downgrade');
     res.setHeader('X-Frame-Options', 'DENY');
     // Minimal CSP allowing required connections and fonts
-    res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' https://speed.cloudflare.com; script-src 'self' https://fonts.googleapis.com; style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; font-src https://fonts.gstatic.com; img-src 'self' data:;");
+    res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:;");
     // HSTS only when TLS is detected (best enforced at reverse proxy)
     const proto = (req.headers['x-forwarded-proto'] || (req.connection && req.connection.encrypted ? 'https' : 'http'));
     if (proto === 'https') {
@@ -167,8 +89,11 @@ function setSecurityHeaders(req, res) {
     }
 }
 
+const STREAM_CHUNK_SIZE = 256 * 1024;
+const STREAM_CHUNK = Buffer.alloc(STREAM_CHUNK_SIZE);
+
 function streamRandomBytes(res, totalBytes) {
-    const chunkSize = 64 * 1024; // 64KB
+    const chunkSize = STREAM_CHUNK_SIZE;
     let sent = 0;
 
     // Ensure Content-Length is set so clients can compute progress
@@ -184,20 +109,16 @@ function streamRandomBytes(res, totalBytes) {
             return;
         }
         const remaining = Math.min(chunkSize, totalBytes - sent);
-        const buf = Buffer.allocUnsafe(remaining);
-        crypto.randomFill(buf, (err, filled) => {
-            if (err) {
-                res.end();
-                return;
-            }
-            const ok = res.write(filled);
-            sent += remaining;
-            if (!ok) {
-                res.once('drain', () => setImmediate(sendChunk));
-            } else {
-                setImmediate(sendChunk);
-            }
-        });
+        const chunk = remaining === chunkSize
+            ? STREAM_CHUNK
+            : STREAM_CHUNK.subarray(0, remaining);
+        const ok = res.write(chunk);
+        sent += remaining;
+        if (!ok) {
+            res.once('drain', () => setImmediate(sendChunk));
+        } else {
+            setImmediate(sendChunk);
+        }
     }
 
     sendChunk();
@@ -242,6 +163,33 @@ const server = http.createServer((req, res) => {
             return;
         }
 
+
+        if (pathname === '/healthz' && req.method === 'GET') {
+            res.writeHead(200, {
+                'Content-Type': 'application/json',
+                'Cache-Control': 'no-store, no-cache, must-revalidate'
+            });
+            res.end(JSON.stringify({
+                status: 'ok',
+                uptimeSeconds: Math.floor(process.uptime()),
+                metadata: serverMetadata.nodeName
+            }));
+            return;
+        }
+
+        if (pathname === '/ready' && req.method === 'GET') {
+            const warming = serverMetadata.ip === 'Detecting...' || serverMetadata.nodeName === 'Initializing Node...';
+            res.writeHead(warming ? 200 : 200, {
+                'Content-Type': 'application/json',
+                'Cache-Control': 'no-store, no-cache, must-revalidate'
+            });
+            res.end(JSON.stringify({
+                status: warming ? 'warming' : 'ready',
+                uptimeSeconds: Math.floor(process.uptime())
+            }));
+            return;
+        }
+
         if (pathname === '/download' && req.method === 'GET') {
             // Accept query param: bytes (number of bytes) or mb (MB)
             const bytesParam = parsedUrl.searchParams.get('bytes');
@@ -261,88 +209,6 @@ const server = http.createServer((req, res) => {
             return;
         }
 
-        if (pathname === '/proxy-download' && req.method === 'GET') {
-            const ip = req.socket.remoteAddress || 'unknown';
-            if (!checkRateLimit(ip, 20, 60_000)) {
-                res.writeHead(429, { 'Content-Type': 'text/plain' });
-                res.end('Too Many Requests');
-                return;
-            }
-
-            const bytesParam = parsedUrl.searchParams.get('bytes');
-            let sizeBytes = 25 * 1024 * 1024; // default 25MB
-            if (bytesParam && !Number.isNaN(parseInt(bytesParam, 10))) {
-                sizeBytes = parseInt(bytesParam, 10);
-            }
-            sizeBytes = Math.max(10 * 1024 * 1024, Math.min(100 * 1024 * 1024, sizeBytes));
-
-            const targetUrl = `https://speed.cloudflare.com/__down?bytes=${sizeBytes}`;
-
-            const proxyReq = https.get(targetUrl, (proxyRes) => {
-                const status = proxyRes.statusCode || 200;
-                const headers = {
-                    'Content-Type': 'application/octet-stream',
-                    'Cache-Control': 'no-store, no-cache, must-revalidate',
-                    'Access-Control-Allow-Origin': '*',
-                    'Timing-Allow-Origin': '*'
-                };
-                res.writeHead(status, headers);
-                proxyRes.pipe(res);
-            });
-
-            proxyReq.on('error', (err) => {
-                // Fallback to locally generated stream
-                streamRandomBytes(res, sizeBytes);
-            });
-            return;
-        }
-
-        if (pathname === '/proxy-upload' && req.method === 'POST') {
-            const ip = req.socket.remoteAddress || 'unknown';
-            if (!checkRateLimit(ip, 30, 60_000)) {
-                res.writeHead(429, { 'Content-Type': 'text/plain' });
-                res.end('Too Many Requests');
-                return;
-            }
-
-            // Stream request body to external endpoint but guard total size
-            const MAX = 200 * 1024 * 1024; // 200MB
-            let received = 0;
-            const proxyReq = https.request('https://speed.cloudflare.com/__up', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/octet-stream' }
-            }, (proxyRes) => {
-                proxyRes.on('data', () => {});
-                proxyRes.on('end', () => {
-                    res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
-                    res.end('OK');
-                });
-            });
-
-            proxyReq.on('error', () => {
-                res.writeHead(200, { 'Content-Type': 'text/plain' });
-                res.end('OK (Local)');
-            });
-
-            req.on('data', chunk => {
-                received += chunk.length;
-                if (received > MAX) {
-                    res.writeHead(413, { 'Content-Type': 'text/plain' });
-                    res.end('Payload too large');
-                    req.destroy();
-                    proxyReq.destroy();
-                } else {
-                    proxyReq.write(chunk);
-                }
-            });
-            req.on('end', () => {
-                try { proxyReq.end(); } catch (_) {}
-            });
-            req.on('error', () => {
-                try { proxyReq.destroy(); } catch (_) {}
-            });
-            return;
-        }
 
         if (pathname === '/upload' && req.method === 'POST') {
             const MAX_UPLOAD = 200 * 1024 * 1024; // 200MB

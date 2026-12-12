@@ -1,6 +1,6 @@
 # SpeedTest Pro
 
-Enterprise-grade, zero-dependency browser and network benchmark application. Designed with modern aesthetics inspired by Fast.com (pure white, pure black, and pure red accents) with a strict zero-scroll responsive viewport (`100dvh`), standards-based Wi-Fi throughput calculations, real-time latency diagnostics, and strict client privacy (zero data retention).
+Apache-licensed, zero-dependency browser and network benchmark application. It automatically performs a Fast.com-style download-first test, then reports upload and latency information while using only same-origin, Apache-licensed server endpoints.
 
 ---
 
@@ -102,8 +102,8 @@ Press `Ctrl + C` in your terminal window.
    - Check for real-time connection status messages, sliding-window throughput recalculations, or test cancellation notifications.
 3. **Network Tab**:
    - Filter by `Fetch/XHR`.
-   - Observe parallel multi-stream chunks for download (`speed.cloudflare.com/__down` or `/proxy-download`).
-   - Observe parallel chunk uploads (`speed.cloudflare.com/__up` or `/proxy-upload`).
+   - Observe parallel multi-stream chunks for download (`/download`).
+   - Observe parallel chunk uploads (`/upload`).
    - Inspect response headers for `Timing-Allow-Origin: *` and `Cache-Control: no-store`.
 4. **Performance Tab**:
    - Run a profile during a test to inspect CPU utilization, WebGL GPU context, and real-time garbage collection behavior.
@@ -205,9 +205,9 @@ SpeedTest Pro uses an open measurement model adhering to web standards:
 1. **Multi-Stream Wi-Fi Saturation**:
    - Uses native `fetch()` Streams API and `XMLHttpRequest` upload blobs to measure true TCP throughput.
    - Computes throughput over sliding windows (2.5s download, 2.0s upload) discarding initial slow-start TCP ramp-up.
-2. **Open CDN Edge Endpoints**:
-   - Uses public, standard edge endpoints (`https://speed.cloudflare.com/__down` and `__up`) with zero private tokens, cookies, or vendor credentials.
-   - Built-in Node.js proxy fallback routes (`/proxy-download` and `/proxy-upload`) to bypass restrictive corporate proxy blocks or mixed-content policies.
+2. **Self-Hosted Endpoints**:
+   - Uses the application's own Node.js `/download` and `/upload` endpoints.
+   - Requires no private tokens, third-party APIs, external CDNs, or vendor credentials.
 3. **W3C Performance Resource Timing API**:
    - Measures genuine edge ping, statistical jitter (mean absolute deviation), DNS lookup time (`domainLookupEnd - domainLookupStart`), and TCP handshake time (`connectEnd - connectStart`).
 4. **Zero Data Retention & Privacy**:

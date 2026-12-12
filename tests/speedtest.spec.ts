@@ -20,9 +20,9 @@ test.describe('SpeedTest Pro End-to-End Performance Test', () => {
         // 3. Start the test
         await startBtn.click();
 
-        // 4. Verify "Testing" state
-        await expect(startBtn).toBeDisabled();
-        await expect(startBtn).toHaveText('TESTING...');
+        // 4. Verify "Testing" state; the button remains clickable so the test can be stopped
+        await expect(startBtn).toBeEnabled();
+        await expect(startBtn).toHaveAttribute('data-running', 'true');
 
         // 5. Wait for the test to complete
         // We wait for the status text to say "Analysis Complete" or the button to be re-enabled
@@ -31,6 +31,7 @@ test.describe('SpeedTest Pro End-to-End Performance Test', () => {
 
         // 6. Reveal technical details
         await expect(toggleBtn).toBeVisible();
+        await expect(toggleBtn).toHaveText('Show more info');
         await toggleBtn.click();
         await expect(techSection).toBeVisible();
 
